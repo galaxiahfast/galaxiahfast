@@ -1,6 +1,7 @@
 """Renderiza un bucle de 10 s con cometas en resolución 2000 × 8000."""
 from pathlib import Path
 import json
+import textwrap
 import math
 import random
 import subprocess
@@ -26,7 +27,7 @@ FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 
 FUENTE = ImageFont.truetype(r"C:\Windows\Fonts\consola.ttf", 15)
 FUENTE_ESTRELLA = ImageFont.truetype(r"C:\Windows\Fonts\consola.ttf", 13)
-FUENTE_PERFIL = ImageFont.truetype(r"C:\Windows\Fonts\consola.ttf", 64)
+FUENTE_PERFIL = ImageFont.truetype(r"C:\Windows\Fonts\consola.ttf", 38)
 RNG = random.Random(1977)
 ESTRELLAS = [(RNG.randrange(130, 1870), RNG.randrange(260, 5900),
               RNG.randrange(1, 5), RNG.random() * math.tau,
@@ -64,9 +65,31 @@ def destello(d, x, y, t, fase=0, dorado=False, tamano=20):
     d.point((x, y), fill=(255, 252, 227, 255))
 
 
+def crear_cristal_perfil(datos):
+    cristal = Image.new("RGBA", (ANCHO, ALTO), (0, 0, 0, 126))
+    dibujo = ImageDraw.Draw(cristal, "RGBA")
+    for columna, bloques in enumerate((datos["izquierda"], datos["derecha"])):
+        x = 125 if columna == 0 else 1050
+        y = 1550
+        for bloque in bloques:
+            dibujo.text((x, y), bloque["titulo"].upper(), font=FUENTE_PERFIL,
+                        fill=(146, 218, 220, 255))
+            y += 82
+            for parrafo in bloque["lineas"]:
+                for linea in textwrap.wrap(parrafo, width=37, break_long_words=False):
+                    dibujo.text((x, y), linea, font=FUENTE_PERFIL,
+                                fill=(203, 224, 224, 245))
+                    y += 69
+                y += 32
+            y += 54
+        if y > 6330:
+            raise ValueError(f"La columna {columna + 1} excede el espacio: {y}")
+    return cristal
+
+
 def render_video():
     datos = json.loads(PERFIL.read_text(encoding="utf-8"))
-    lineas_perfil = [f"{clave.upper()}: {valor}" for clave, valor in datos.items() if valor]
+    cristal = crear_cristal_perfil(datos)
     base = Image.open(BASE).convert("RGBA")
     estacion_pixel = Image.open(ESTACION).convert("RGBA")
     nave_fuente = Image.open(NAVE_REDONDA).convert("RGBA")
@@ -152,26 +175,7 @@ def render_video():
             ay = int(5870 + 45 * math.sin(math.tau * t / SEGUNDOS))
             capa.alpha_composite(avion_usuario, (ax, ay))
             imagen = Image.alpha_composite(base, capa).convert("RGB")
-            # Cristal ahumado uniforme: el paisaje permanece visible detrás del texto.
-            cristal = Image.new("RGBA", (ANCHO, ALTO), (0, 0, 0, 126))
-            imagen = Image.alpha_composite(imagen.convert("RGBA"), cristal)
-            texto = ImageDraw.Draw(imagen, "RGBA")
-            caracteres = max(0, int((t - 0.3) * 65))
-            visibles = "\n".join(lineas_perfil)[:caracteres].split("\n")
-            for indice, linea in enumerate(visibles):
-                y_texto = 3870 + indice * 110
-                if y_texto > 4650:
-                    break
-                texto.text((170, y_texto), linea, font=FUENTE_PERFIL,
-                           fill=(191, 227, 222, 245))
-            if visibles and int(t * 2) % 2 == 0:
-                ultimo = visibles[-1]
-                x_cursor = 170 + int(texto.textlength(ultimo, font=FUENTE_PERFIL))
-                y_cursor = 3870 + (len(visibles) - 1) * 110
-                texto.rectangle((x_cursor + 5, y_cursor + 9,
-                                 x_cursor + 17, y_cursor + 67),
-                                fill=(191, 227, 222, 220))
-            imagen = imagen.convert("RGB")
+            imagen = Image.alpha_composite(imagen.convert("RGBA"), cristal).convert("RGB")
             proceso.stdin.write(imagen.tobytes())
             if (fotograma + 1) % 10 == 0:
                 print(f"Video: {fotograma + 1}/{FPS * SEGUNDOS} fotogramas", flush=True)
