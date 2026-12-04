@@ -1,5 +1,6 @@
 """Renderiza un bucle de 10 s con cometas en resolución 2000 × 8000."""
 from pathlib import Path
+import json
 import math
 import random
 import subprocess
@@ -17,6 +18,7 @@ ESTACION = CARPETA / "estacion_pixel.png"
 NAVE_USUARIO = CARPETA / "nave_usuario.png"
 NAVE_REDONDA = CARPETA / "nave_redonda.png"
 AVION_USUARIO = CARPETA / "avion_usuario.png"
+PERFIL = CARPETA / "perfil.json"
 ANCHO, ALTO = 2000, 8000
 FPS, SEGUNDOS = 20, 10
 FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
@@ -24,6 +26,7 @@ FFMPEG = imageio_ffmpeg.get_ffmpeg_exe()
 
 FUENTE = ImageFont.truetype(r"C:\Windows\Fonts\consola.ttf", 15)
 FUENTE_ESTRELLA = ImageFont.truetype(r"C:\Windows\Fonts\consola.ttf", 13)
+FUENTE_PERFIL = ImageFont.truetype(r"C:\Windows\Fonts\consola.ttf", 64)
 RNG = random.Random(1977)
 ESTRELLAS = [(RNG.randrange(130, 1870), RNG.randrange(260, 5900),
               RNG.randrange(1, 5), RNG.random() * math.tau,
@@ -62,6 +65,8 @@ def destello(d, x, y, t, fase=0, dorado=False, tamano=20):
 
 
 def render_video():
+    datos = json.loads(PERFIL.read_text(encoding="utf-8"))
+    lineas_perfil = [f"{clave.upper()}: {valor}" for clave, valor in datos.items() if valor]
     base = Image.open(BASE).convert("RGBA")
     estacion_pixel = Image.open(ESTACION).convert("RGBA")
     nave_fuente = Image.open(NAVE_REDONDA).convert("RGBA")
@@ -147,6 +152,26 @@ def render_video():
             ay = int(5870 + 45 * math.sin(math.tau * t / SEGUNDOS))
             capa.alpha_composite(avion_usuario, (ax, ay))
             imagen = Image.alpha_composite(base, capa).convert("RGB")
+            # Cristal ahumado uniforme: el paisaje permanece visible detrás del texto.
+            cristal = Image.new("RGBA", (ANCHO, ALTO), (0, 0, 0, 126))
+            imagen = Image.alpha_composite(imagen.convert("RGBA"), cristal)
+            texto = ImageDraw.Draw(imagen, "RGBA")
+            caracteres = max(0, int((t - 0.3) * 65))
+            visibles = "\n".join(lineas_perfil)[:caracteres].split("\n")
+            for indice, linea in enumerate(visibles):
+                y_texto = 3870 + indice * 110
+                if y_texto > 4650:
+                    break
+                texto.text((170, y_texto), linea, font=FUENTE_PERFIL,
+                           fill=(191, 227, 222, 245))
+            if visibles and int(t * 2) % 2 == 0:
+                ultimo = visibles[-1]
+                x_cursor = 170 + int(texto.textlength(ultimo, font=FUENTE_PERFIL))
+                y_cursor = 3870 + (len(visibles) - 1) * 110
+                texto.rectangle((x_cursor + 5, y_cursor + 9,
+                                 x_cursor + 17, y_cursor + 67),
+                                fill=(191, 227, 222, 220))
+            imagen = imagen.convert("RGB")
             proceso.stdin.write(imagen.tobytes())
             if (fotograma + 1) % 10 == 0:
                 print(f"Video: {fotograma + 1}/{FPS * SEGUNDOS} fotogramas", flush=True)
